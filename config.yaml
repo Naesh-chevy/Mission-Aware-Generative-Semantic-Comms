@@ -1,0 +1,61 @@
+# Single config file used by every script.  Edit here, not in the code.
+# Any script also accepts --epochs N to shorten a run (e.g. for a smoke test).
+
+seed: 0                      # master seed (python, numpy, torch)
+
+paths:
+  data_dir: data             # CIFAR-10 is downloaded here (gitignored)
+  ckpt_dir: checkpoints      # trained weights (gitignored; re-create with the train_* scripts)
+  results_dir: results       # CSV + PNG outputs (committed)
+
+data:
+  val_size: 5000             # held out from the 50k train set; used only to monitor training
+                             # The 10k CIFAR-10 test set is touched ONLY by evaluate.py.
+
+# Denominator of the "bandwidth ratio": the source has 3*32*32 = 3072 real-valued samples.
+# bandwidth_ratio = (real channel uses sent) / 3072.
+source_size: 3072
+
+channel:
+  # Real-valued AWGN channel, unit average symbol power, so SNR = 1 / noise_variance.
+  snr_train_db: [-5.0, 20.0]  # learned models see SNR ~ Uniform(low, high) during training
+  snr_eval_db: [-5.0, -2.5, 0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0]
+
+# ---- task model (CIFAR-10 classifier, trained on clean images, then frozen) ----
+classifier:
+  width: 16                  # channels of the first block (then 2x, 4x). Small so CPU/Colab is fast.
+  epochs: 15
+  batch_size: 128
+  lr: 0.003
+  weight_decay: 0.0005
+
+# ---- conventional baseline: JPEG + Hamming(7,4) + BPSK ----
+jpeg:
+  qualities: [10, 30, 50, 90]
+
+# ---- learned task-agnostic baseline: conv autoencoder + frozen classifier ----
+autoencoder:
+  k_list: [16, 64, 256]  # latent dims = real channel uses per image (Colab: add 32, 128 if you like)
+  epochs: 10
+  batch_size: 128
+  lr: 0.001
+
+# ---- proposed: CNN semantic encoder -> AWGN -> conditional-VAE receiver + classifier head ----
+proposed:
+  k_list: [16, 64, 256]  # one model trained per fixed k (midway version)
+  k_max: 256                 # normaliser in the rate term  mu * k / k_max
+  hidden: 64                 # dimension of the receiver's VAE latent h
+  epochs: 10
+  batch_size: 128
+  lr: 0.001
+  lambda_rec: 10.0           # weight of L_rec (chosen a priori so CE and MSE terms have similar size; NOT tuned)
+  beta_kl: 0.0001            # KL weight inside L_rec (small: VAE prior acts as a mild regulariser; NOT tuned)
+  mu_rate: 0.1               # weight of the rate term (constant while k is fixed, see README)
+
+# ---- evaluation ----
+eval:
+  n_test: 10000              # number of test images (10000 = the full CIFAR-10 test set)
+  latency_samples: 200       # single-sample calls timed per method
+  batch_size: 500
+  table_snr_db: {low: 0.0, mid: 10.0, high: 20.0}   # columns of the slide table
+  fig2_snr_db: [0.0, 10.0]   # SNRs shown in the accuracy-vs-symbols figure

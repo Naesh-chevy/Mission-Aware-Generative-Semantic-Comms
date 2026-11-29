@@ -1,0 +1,9 @@
+{
+  "device": "cpu",
+  "torch": "2.15.0+cpu",
+  "torch_threads": 8,
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "n_test": 10000,
+  "seed": 0
+}

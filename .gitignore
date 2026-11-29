@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+checkpoints/
+.pytest_cache/
+# throwaway runs made with --tag smoke
+results/history/*_smoke_*.csv
+results/*_smoke_*
+# PDFs and slide decks are blocked by default, so course handouts, the reference paper and the borrowed
+# slide template are never uploaded by accident. Our own work is allowed back in below.
+*.pdf
+*.pptx
+!report/*.pdf
+# Office lock files (keep last so no rule above lets them in)
+~$*

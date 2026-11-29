@@ -1,0 +1,169 @@
+# Mission-Aware Generative Semantic Communications for UAV/NTN (ECE 627/527, Project 5) - MIDWAY VERSION
+
+A small, reproducible pipeline that compares three ways of delivering a CIFAR-10 classification
+**mission** over a noisy, bandwidth-limited (UAV/satellite-like) AWGN link:
+
+| | method | what is sent | receiver |
+|---|---|---|---|
+| 1 | **Conventional**: JPEG -> Hamming(7,4) -> BPSK | coded JPEG bits | JPEG decode -> task classifier |
+| 2 | **Learned, task-agnostic**: conv autoencoder (MSE) | k real symbols | decoder -> task classifier |
+| 3 | **Proposed**: task-aware CNN encoder | k real symbols | conditional-VAE receiver with a classifier head |
+
+See [STATUS.md](STATUS.md) for what is DONE / IN PROGRESS / TODO. The numbers and figures from experiments in
+`results/` are produced by the commands below, not typed in by hand.
+
+## Reproduce (exact commands)
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate      Linux/Mac/Colab: source .venv/bin/activate
+pip install -r requirements.txt          # Colab: only `pip install pyyaml` is needed
+
+python -m pytest -q tests                # unit tests (channel SNR check, Hamming code, JPEG, MAC counter, run files)
+python train_classifier.py               # task model         -> checkpoints/classifier.pt   (~7 min CPU)
+python train_ae.py                       # AE baselines       -> checkpoints/ae_k*.pt        (~15 min CPU)
+python train_proposed.py                 # proposed system    -> checkpoints/proposed_k*.pt  (~15 min CPU)
+python evaluate.py                       # all methods, all SNRs -> results/results.csv      (~5 min CPU)
+python make_figures.py                   # -> results/accuracy_vs_snr.png, accuracy_vs_symbols.png, summary_table.md/.csv
+python make_deck.py                      # -> results/ECE627_midway_progress.pptx (built on the course template deck placed in results/; numbers and takeaways generated from the CSV)
+```
+
+* **Figure 1** (accuracy vs SNR, all three methods): `results/accuracy_vs_snr.png`
+* **Figure 2** (accuracy vs symbols sent, 3 latent sizes + JPEG qualities): `results/accuracy_vs_symbols.png`
+* Raw numbers: `results/results.csv` (one row per method x SNR); slide table: `results/summary_table.md`.
+* Colab (T4): runtime -> GPU, clone/upload the repo, run the same commands. Everything uses CUDA when present.
+  Training is much faster there, so you may raise `epochs` or add k values (e.g. 32, 128) in `config.yaml`.
+* Everything is seeded (`seed` in `config.yaml`). Reruns on the same machine give the same numbers; CPU vs GPU
+  runs will differ slightly (different floating point / RNG streams). Latency depends on the machine.
+* Quick smoke test (use `--tag smoke` so real models and results are not overwritten; needs a trained classifier):
+  `python train_proposed.py --k 16 --epochs 1 --tag smoke`, then `python evaluate.py --tag smoke --n_test 500`.
+
+### Seeds, variants and training history
+
+* Each trained model is saved as `checkpoints/<model>_<tag>_seed<s>.pt`. Training also writes
+  `results/history/<same name>.csv`, one row per epoch: train and validation loss, every loss term raw and weighted
+  (`w_` columns, which add up to the loss), validation accuracy, parameter count and times. Columns are described
+  in `semcom/runs.py`. Train loss uses augmented images and changing weights, so it is not measured under the same
+  conditions as validation loss.
+* `--seed` sets the training seed (default: `seed` in the config). The train/validation split and the test noise do
+  not change with it. `--tag` names a variant (default `base`). For an ablation or sweep, copy `config.yaml`, change
+  the copy and run with `--config <copy> --tag <name>`.
+* `--clf-tag` / `--clf-seed` choose the frozen task classifier for `train_ae.py` and `evaluate.py`.
+* `evaluate.py --tag <name> --seed <s>` loads that run and writes its own CSV (for example
+  `results/results_base_seed1.csv`). Only the default selection writes `results.csv`.
+* Rerunning the same tag and seed overwrites that run's checkpoint and history.
+* Midway checkpoints named `<model>.pt` still load as tag `base` with the config seed, with a printed note. They were
+  trained before history logging, so they have no history file.
+
+## Results (midway, AWGN, CIFAR-10 test set, 10,000 images, one training seed)
+
+| method | acc@0dB (low) | acc@10dB (mid) | acc@20dB (high) | bandwidth_ratio | latency_ms | MACs_total_M |
+|---|---|---|---|---|---|---|
+| jpeg_q10 | 10.4% | 50.5% | 50.5% | 0.3385 | 1.25 | 9.88 |
+| jpeg_q30 | 10.3% | 66.8% | 66.9% | 0.6795 | 1.13 | 9.88 |
+| jpeg_q50 | 10.4% | 71.7% | 71.8% | 0.9168 | 1.10 | 9.88 |
+| jpeg_q90 | 10.3% | 80.2% | 80.4% | 2.1965 | 1.27 | 9.88 |
+| ae_k16 | 16.1% | 19.3% | 20.5% | 0.0052 | 1.56 | 25.20 |
+| ae_k64 | 20.4% | 23.5% | 24.4% | 0.0208 | 1.46 | 25.50 |
+| ae_k256 | 24.9% | 31.7% | 34.4% | 0.0833 | 1.84 | 26.68 |
+| proposed_k16 | 59.3% | 70.7% | 72.2% | 0.0052 | 0.68 | 10.73 |
+| proposed_k64 | 69.1% | 73.4% | 73.5% | 0.0208 | 0.71 | 10.84 |
+| proposed_k256 | 74.1% | 76.3% | 76.5% | 0.0833 | 0.80 | 11.28 |
+
+AWGN channel, CIFAR-10 test set (n=10000). Clean-image reference accuracy (no channel): 83.3%. Latency = median ms per single image, whole chain, device=cpu. MACs_total_M: millions of multiply-accumulates per image (JPEG row = classifier only; codec not counted). Bandwidth ratio = real channel uses / 3072.
+
+Reading these honestly:
+
+* The proposed system has higher accuracy than the task-agnostic autoencoder at every (k, SNR) in the grid, and degrades gracefully
+  as SNR falls. **This comparison is confounded**: the autoencoder's output goes to a classifier trained only on clean images,
+  and a reconstruction-only objective gives blurry images, so that baseline is handicapped. A fairer (stronger) baseline would
+  fine-tune the classifier on reconstructions - TODO.
+* JPEG + Hamming(7,4) + BPSK has a cliff: it is near chance at 0 dB and only reaches its plateau from about 7.5-10 dB. At high SNR its
+  best setting (q=90) is **more accurate than the proposed system** (see table) but uses about 26x more channel uses than proposed k=256.
+  Hamming(7,4) is a weak code, so a stronger code would move the cliff to lower SNR.
+* The proposed system at high SNR stays below the clean-image reference accuracy: the task-aware encoder is small and trained for
+  only 10 CPU epochs.
+* Latency/MACs: the numbers are from one CPU and are single-sample wall-clock times; JPEG latency includes the Python codec.
+
+## Definitions used in every script
+
+* **Channel**: real-valued AWGN, `y = x + n`. Transmitted symbols are scaled to unit average power per symbol, so
+  **SNR = 1/sigma^2** per channel use (`semcom/channel.py`; `tests/test_channel.py` measures the SNR it produces).
+* **Symbol / channel use** = one real number sent over the channel. (Two = one complex QAM symbol.)
+* **Bandwidth ratio** = real channel uses per image / 3072, where 3072 = 3x32x32 source samples.
+  For reference, sending the raw 8-bit image with BPSK would be ratio 8.
+* **Task accuracy** = top-1 CIFAR-10 accuracy on the 10,000 test images after the whole chain.
+* **Latency** = median wall-clock time to push ONE image (batch size 1) through the whole chain
+  (encoder, channel simulation, decoder, classifier) on the machine that ran `evaluate.py` (recorded in
+  `results/run_info.json`). It is compute latency, not air time.
+* **MACs** = multiply-accumulates per image (conv, transposed conv, linear layers; counted with forward hooks,
+  `semcom/utils.py::count_macs`) as a hardware-independent energy proxy. For the JPEG row only the classifier is
+  counted (the codec and Hamming code are not neural and are not counted - their cost is not zero).
+* **Error bars**: `acc_stderr` in the CSV is the binomial standard error from the finite test set (about +-0.5 percentage
+  points near 50%). It does not include training-seed variance (one seed per model in this midway version).
+
+## The three methods in detail
+
+**Task model** (`semcom/models.py::Classifier`): 6-conv VGG-style CNN, 73k parameters, 9.9M MACs, trained on clean
+CIFAR-10 images (flip/crop augmentation), then frozen. It is the "task model" behind methods 1 and 2.
+Not adapted to JPEG artefacts or autoencoder reconstructions (fine-tuning it on them would strengthen both baselines - TODO).
+
+**1. Conventional** (`semcom/jpeg_pipeline.py`): Pillow JPEG at quality q in {10,30,50,90} -> Hamming(7,4) -> BPSK ->
+AWGN -> hard decision -> Hamming decode -> JPEG decode -> classifier. Simplifications: the JPEG header depends only on q
+and is assumed known to the receiver (asserted); payload length is known (error-free framing); Hamming(7,4) is weaker than
+LDPC/turbo codes, so this baseline is not state of the art; a bitstream that cannot be decoded is replaced by a gray image and
+counted (`decode_fail_rate`).
+
+**2. Task-agnostic learned baseline** (`semcom/models.py::Autoencoder`, `train_ae.py`): conv encoder (3 conv + FC) ->
+k symbols -> power norm -> AWGN -> decoder. Trained ONLY on pixel MSE with SNR drawn uniformly from [-5, 20] dB per
+sample. Its decoder also receives the SNR. The frozen classifier then runs on the reconstruction.
+
+**3. Proposed, first version** (`semcom/models.py::ProposedSystem`, `train_proposed.py`):
+* *Semantic encoder*: the same lightweight CNN architecture as the AE encoder (so differences come from the
+  objective and receiver, not encoder size), output = latent z of k dims, **k fixed per trained model**.
+* *Channel*: same AWGN layer, SNR ~ U[-5, 20] dB per training sample.
+* *Receiver*: conditional-VAE style. From the noisy latent and the SNR it infers a 64-d latent h with a Gaussian posterior
+  (mu, logvar); a **classifier head** maps h to class logits (the mission output) and a **decoder** can regenerate the image.
+  At inference h = mu and only encoder+head run (the decoder is optional; its MACs are listed in `macs_note`).
+* *Loss*: `L = L_task + lambda * L_rec + mu * k / k_max`, with `L_task` = cross-entropy, `L_rec` = MSE(regenerated, original)
+  + beta * KL(q(h|y,snr) || N(0,I)), lambda = 10, beta = 1e-4, mu = 0.1 (fixed a priori so the terms have comparable
+  magnitude; **not tuned**). **With a fixed k the rate term is a constant and has no gradient**; it is computed and logged but only
+  affects learning once k becomes a decision (rate controller, TODO).
+* This is a lightweight VAE surrogate, not the diffusion model of the reference paper.
+
+## Honest caveats of the midway version
+
+* One training seed per model; CPU-trained for 10 epochs (3 latent sizes), so the learned models are small and under-trained
+  relative to what a GPU run could do. Do not read absolute accuracy as the final result.
+* The proposed receiver and the AE decoder both get the SNR as input (same assumption for both).
+* The baselines are not tuned either; the conventional baseline uses a weak code on purpose (simplicity).
+* AWGN only. Rayleigh fading, the rate controller, ablations, hallucination analysis: see TODO in STATUS.md.
+
+## Layout
+
+```
+config.yaml          every hyper-parameter (SNR ranges, k values, epochs, ...)
+semcom/              channel.py  data.py  models.py  jpeg_pipeline.py  methods.py (common interface)  utils.py (seed, MACs)
+                     runs.py (checkpoint names, --tag / --seed, training history)
+train_classifier.py  train_ae.py  train_proposed.py   training scripts
+evaluate.py          ONE shared evaluation script for all methods -> results/results.csv
+make_figures.py      results.csv -> PNGs + slide table
+tests/               test_channel.py (measured SNR), test_jpeg_pipeline.py (Hamming/BPSK/JPEG), test_utils.py (MACs, seeds),
+                     test_runs.py (run files, history, loss terms)
+results/             committed CSV / PNG / table outputs
+checkpoints/         trained weights (gitignored; recreated by train_*.py)
+```
+
+## References and credits
+
+* E. Grassucci, S. Barbarossa, D. Comminiello, "Generative Semantic Communication: Diffusion Models Beyond Bit Recovery,"
+  *IEEE Trans. Cognitive Communications and Networking*, vol. 12, 2026 - primary reference for the problem framing. **No code or
+  pretrained weights from the paper are used**; the generative receiver here is our own small conditional VAE.
+* A. Krizhevsky, "Learning Multiple Layers of Features from Tiny Images," 2009 - CIFAR-10 dataset (downloaded via torchvision).
+* E. Bourtsoulatze, D. Burth Kurka, D. Gunduz, "Deep Joint Source-Channel Coding for Wireless Image Transmission,"
+  *IEEE TCCN* 5(3), 2019 - idea of the learned encoder -> power-normalised AWGN layer -> decoder structure used for the AE baseline.
+* D. P. Kingma, M. Welling, "Auto-Encoding Variational Bayes," 2014 - VAE / reparameterisation trick.
+* Hamming(7,4) code and BPSK: textbook constructions, implemented from scratch in `semcom/jpeg_pipeline.py`.
+* Libraries: PyTorch and torchvision (models, training, CIFAR-10 loader), NumPy, pandas, Matplotlib, Pillow (JPEG encoder/decoder, libjpeg),
+  PyYAML, pytest. No other external code, datasets or pretrained models.
+* Code in this repo was written with the assistance of an AI coding assistant, then reviewed and run by the project author.

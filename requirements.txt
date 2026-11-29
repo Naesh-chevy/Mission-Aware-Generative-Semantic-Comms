@@ -1,0 +1,11 @@
+torch
+torchvision
+numpy
+pandas
+matplotlib
+pillow
+pyyaml
+pytest
+python-pptx
+defusedxml
+lxml
