@@ -30,7 +30,8 @@ from train_ae import sample_snr
 def proposed_loss(out, xb, yb, k, p):
     """Returns total loss and a dict of its parts: raw terms, and weighted terms (w_*) that add up to the loss."""
     logits, recon, mu, logvar = out
-    l_task = F.cross_entropy(logits, yb)
+    cw = p.get("class_weight")                    # optional per-class weights (task A7); None = every class counts equally
+    l_task = F.cross_entropy(logits, yb) if cw is None else (cw[yb] * F.cross_entropy(logits, yb, reduction="none")).mean()
     kl = (-0.5 * (1 + logvar - mu.pow(2) - logvar.exp()).sum(dim=1)).mean()      # nats, per sample
     mse = F.mse_loss(recon, xb)
     l_rec = mse + p["beta_kl"] * kl

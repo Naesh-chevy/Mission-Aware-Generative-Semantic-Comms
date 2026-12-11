@@ -10,6 +10,7 @@ All image tensors are float in [0,1], shape (B,3,32,32).
 """
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from semcom.channel import AWGNChannel
 
@@ -126,16 +127,22 @@ class ProposedReceiver(nn.Module):
     At inference h = mu (deterministic) and only encoder + head are run (decoder is optional).
     """
 
-    def __init__(self, k, hidden=64, n_classes=10):
+    def __init__(self, k, hidden=64, n_classes=10, use_snr=True, deterministic=False):
         super().__init__()
+        self.use_snr, self.deterministic = use_snr, deterministic      # ablations (task A6); the defaults are the method
         self.body = nn.Sequential(nn.Linear(k + 1, 256), nn.ReLU(), nn.Linear(256, 256), nn.ReLU())
         self.mu = nn.Linear(256, hidden)
         self.logvar = nn.Linear(256, hidden)
         self.head = nn.Sequential(nn.Linear(hidden, 128), nn.ReLU(), nn.Linear(128, n_classes))
         self.dec = ConvDecoder(hidden + 1)
 
+    def snr_input(self, snr_db, batch, device):
+        """The SNR the receiver is told.  With use_snr=False (ablation) it is told 0 dB / SNR_SCALE = 0 always."""
+        feat = snr_feature(snr_db, batch, device)
+        return feat if self.use_snr else torch.zeros_like(feat)
+
     def posterior(self, y, snr_db):
-        f = self.body(torch.cat([y, snr_feature(snr_db, y.shape[0], y.device)], dim=1))
+        f = self.body(torch.cat([y, self.snr_input(snr_db, y.shape[0], y.device)], dim=1))
         return self.mu(f), self.logvar(f)
 
     def infer(self, y, snr_db):
@@ -146,9 +153,9 @@ class ProposedReceiver(nn.Module):
     def forward(self, y, snr_db):
         """Training path: sample h (reparameterisation trick), return logits, reconstruction, mu, logvar."""
         mu, logvar = self.posterior(y, snr_db)
-        h = mu + torch.exp(0.5 * logvar) * torch.randn_like(mu)
+        h = mu if self.deterministic else mu + torch.exp(0.5 * logvar) * torch.randn_like(mu)    # ablation: no sampling
         logits = self.head(h)
-        recon = self.dec(torch.cat([h, snr_feature(snr_db, y.shape[0], y.device)], dim=1))
+        recon = self.dec(torch.cat([h, self.snr_input(snr_db, y.shape[0], y.device)], dim=1))
         return logits, recon, mu, logvar
 
 
@@ -170,3 +177,38 @@ class ProposedSystem(nn.Module):
     def predict_logits(self, x, snr_db):
         self.eval()
         return self.rx.infer(self.channel(self.enc(x), snr_db), snr_db)
+
+
+class VariableRateSystem(nn.Module):
+    """ONE proposed-style system that can send any k <= k_max numbers per image (task A3, adaptive rate).
+
+    The encoder always produces k_max numbers and only the FIRST k are sent.  Training with a random k makes the
+    first numbers the most useful ones.  Power is normalised over the k numbers that are sent, so the SNR has the
+    same meaning at every k.  The receiver is the same conditional VAE as the fixed-k system.  Its input is the k
+    received numbers padded with zeros up to k_max, plus the fraction k / k_max, so it knows how many were sent.
+    """
+
+    def __init__(self, k_max=256, hidden=64, width=32, use_snr=True, deterministic=False):
+        super().__init__()
+        self.k_max = k_max
+        self.enc = ConvEncoder(k_max, width)
+        self.channel = AWGNChannel()
+        self.rx = ProposedReceiver(k_max + 1, hidden, use_snr=use_snr, deterministic=deterministic)      # + 1 for the k / k_max input (the SNR is added inside)
+
+    def receive(self, x, snr_db, k):
+        """Image -> the receiver's input after the channel, when k numbers are sent."""
+        assert 1 <= k <= self.k_max, f"k must be between 1 and {self.k_max}"
+        sent = self.channel(self.enc(x)[:, :k], snr_db)            # (B, k): power 1 over these k, plus noise
+        padded = F.pad(sent, (0, self.k_max - k))                  # numbers that were not sent are zero
+        fraction = torch.full((len(x), 1), k / self.k_max, device=x.device)
+        return torch.cat([padded, fraction], dim=1)
+
+    def forward(self, x, snr_db, k):
+        """Training path: logits, reconstruction, mu, logvar (as in ProposedReceiver.forward)."""
+        return self.rx(self.receive(x, snr_db, k), snr_db)
+
+    @torch.no_grad()
+    def predict_logits(self, x, snr_db, k):
+        """Inference path: class logits only, deterministic (no image decoder)."""
+        self.eval()
+        return self.rx.infer(self.receive(x, snr_db, k), snr_db)

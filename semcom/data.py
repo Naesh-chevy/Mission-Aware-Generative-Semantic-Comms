@@ -14,7 +14,7 @@ def load_cifar10(data_dir, val_size=5000, seed=0):
     """Return dict of uint8 image tensors (N,3,32,32) and int64 labels.
 
     train/val are a fixed random split of the official 50k training set; test is the official 10k
-    test set.  The test split must only be used by evaluate.py.
+    test set.  The test split is for scoring only (evaluate.py, run_controller.py); nothing is tuned on it.
     """
     tr = datasets.CIFAR10(data_dir, train=True, download=True)
     te = datasets.CIFAR10(data_dir, train=False, download=True)

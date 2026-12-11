@@ -23,7 +23,25 @@ python -m pytest -q tests                # unit tests (channel SNR check, Hammin
 python train_classifier.py               # task model         -> checkpoints/classifier.pt   (~7 min CPU)
 python train_ae.py                       # AE baselines       -> checkpoints/ae_k*.pt        (~15 min CPU)
 python train_proposed.py                 # proposed system    -> checkpoints/proposed_k*.pt  (~15 min CPU)
+python train_variable.py                 # variable-rate proposed model (one model, any k) -> checkpoints/variable_rate_*.pt
 python evaluate.py                       # all methods, all SNRs -> results/results.csv      (~5 min CPU)
+python evaluate.py --out results_a3.csv  # same, written to a separate file (the run that includes variable_rate_k*)
+python run_controller.py                 # rule-based rate controller vs fixed / random / oracle k -> results/controller_*.csv, .png  (~1 min)
+
+# ablations (A6), weight sweeps (A5), priority classes (A7): variants of the variable-rate model, ~7 min CPU each, seeds 0 1 2
+python train_variable.py --lambda-rec 0 --tag no-rec --seed 0              # no reconstruction loss (task only)
+python train_variable.py --deterministic --beta-kl 0 --tag deterministic --seed 0   # receiver without sampling / KL
+python train_variable.py --no-snr-input --tag no-snr --seed 0              # receiver not told the SNR
+python train_variable.py --lambda-rec 1 --tag lam1 --seed 0                # sweeps: lam1, lam30 (--lambda-rec 30),
+python train_variable.py --beta-kl 0.001 --tag beta1e-3 --seed 0           #   beta1e-3, beta1e-2 (--beta-kl 0.01)
+python train_variable.py --priority-classes 1 9 --priority-weight 5 --tag priority --seed 0   # A7
+python train_variable.py --seed 1        # more seeds of the base model (also: train_proposed.py --seed 1, train_ae.py --seed 1)
+python run_ablation.py                   # ablation table over seeds (test set)  -> results/ablation_table.md
+python run_sweep.py                      # lambda / beta sweep table (validation) -> results/weight_sweep.md
+python plot_utility.py                   # utility terms against k, mu sweep (validation) -> results/utility_terms.png, mu_sweep.*
+python plot_training.py                  # convergence curves, loss terms, convergence table (history files only)
+python run_priority.py                   # A7: per-class accuracy and controller k, base vs priority model
+python compare_histories.py DIR_A DIR_B  # check that two devices gave the same training results (history folders)
 python make_figures.py                   # -> results/accuracy_vs_snr.png, accuracy_vs_symbols.png, summary_table.md/.csv
 python make_deck.py                      # -> results/ECE627_midway_progress.pptx (built on the course template deck placed in results/; numbers and takeaways generated from the CSV)
 ```
@@ -131,6 +149,37 @@ sample. Its decoder also receives the SNR. The frozen classifier then runs on th
   affects learning once k becomes a decision (rate controller, TODO).
 * This is a lightweight VAE surrogate, not the diffusion model of the reference paper.
 
+**Proposed, variable rate** (`semcom/models.py::VariableRateSystem`, `train_variable.py`): one model that can send any
+k in `variable_rate.k_list` (config.yaml) instead of one model per k. The encoder always makes `k_max` numbers and only
+the first k are sent; the batch's k is drawn at random during training. Power is normalised over the k numbers that
+are sent, so the SNR means the same at every k. The receiver is the same conditional VAE, and it is also told k.
+A random k does not give the rate term a gradient; that needs a controller that chooses k. `evaluate.py` adds one
+method per k (`variable_rate_k16`, ...) when a `variable_rate` checkpoint exists.
+Result of the run in `results/results_a3.csv` (seed 0, 10 epochs, trained on a Colab GPU; see STATUS.md): one model works at k = 16, 32, 64, 128, 256 and
+accuracy rises with k at every SNR, but at the same k it is a little below the separately trained `proposed_k*` models,
+most at k = 256. Not tuned; a likely cause (untested) is that each k sees only a fifth of the training batches.
+
+**Rate controller, rule-based** (`semcom/controller.py`, `run_controller.py`, `controller:` in config.yaml): picks k from
+the SNR and a mission priority. From the validation split it builds a table A(k, g) of accuracy at every k and SNR. For
+a priority (w, A_min) it chooses, at each SNR, the k with the highest utility `U = w * A - mu * k / k_max` among the k
+that satisfy `k <= k_cap` and `A >= A_min`. If no k does, that SNR is an **outage**: it is counted and reported, and the
+controller still sends the k with the best validation accuracy. The test set is used only for scoring. Every test image
+gets one SNR from the evaluation grid and one fixed noise draw per k, the same for every policy. Compared policies:
+fixed smallest k, fixed largest k, random k, the rule, and a per-image oracle. The oracle picks the smallest k whose
+noise draw classifies the image correctly, so it uses the labels and the luck of up to five noise draws; it is an upper
+bound that cannot be deployed, and its accuracy can exceed the largest k's. The three priorities (`routine`, `standard`,
+`critical`) are assumed values set before looking at results; they are not tuned and are swept in task A5. The controller
+knows the exact SNR. The rule is not learned: the rate term changes its decisions, not any training weights.
+
+**Rate controller, learned** (`LearnedController`, `train_controller` in `semcom/controller.py`): a small network
+`pi(k | SNR, w, A_min)` trained, with the receiver frozen, on the validation tables to minimise the expected cost
+`sum_k pi(k) * [w * L_task(k, g) + mu * k / k_max + rho * max(0, A_min - A(k, g))]`. Here `L_task` is the validation
+cross-entropy, so the rate term depends on the controller's weights and **has a gradient**. The accuracy floor is a soft
+penalty (`rho` is assumed, not tuned); the bandwidth cap is hard. Each training step draws random (SNR, w, A_min) from the
+range spanned by the three priorities, and at test time the controller sends its most probable k. Because `pi` depends
+only on (SNR, priority), it can at best match a lookup table. It is scored on the same test draws as the rule.
+Its training curve (each cost term and the expected symbols) is saved to `results/controller_learned_history.csv`.
+
 ## Honest caveats of the midway version
 
 * One training seed per model; CPU-trained for 10 epochs (3 latent sizes), so the learned models are small and under-trained
@@ -166,4 +215,3 @@ checkpoints/         trained weights (gitignored; recreated by train_*.py)
 * Hamming(7,4) code and BPSK: textbook constructions, implemented from scratch in `semcom/jpeg_pipeline.py`.
 * Libraries: PyTorch and torchvision (models, training, CIFAR-10 loader), NumPy, pandas, Matplotlib, Pillow (JPEG encoder/decoder, libjpeg),
   PyYAML, pytest. No other external code, datasets or pretrained models.
-* Code in this repo was written with the assistance of an AI coding assistant, then reviewed and run by the project author.

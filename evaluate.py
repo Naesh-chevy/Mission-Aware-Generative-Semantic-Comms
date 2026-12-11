@@ -28,8 +28,8 @@ import pandas as pd
 import torch
 
 from semcom.data import batches, load_cifar10
-from semcom.methods import (AutoencoderMethod, CleanReference, JPEGMethod, ProposedMethod, load_autoencoder,
-                            load_classifier, load_proposed)
+from semcom.methods import (AutoencoderMethod, CleanReference, JPEGMethod, ProposedMethod, VariableRateMethod,
+                            load_autoencoder, load_classifier, load_proposed, load_variable_rate)
 from semcom.runs import (BASE_TAG, add_classifier_args, add_run_args, find_checkpoint, pick_seed,
                          require_checkpoint, run_name)
 from semcom.utils import base_parser, get_device, load_config, path_in, set_seed
@@ -58,6 +58,16 @@ def build_methods(cfg, device, tag, seed, clf_tag, clf_seed):
         learned(f"ae_k{k}", lambda path: AutoencoderMethod(k, load_autoencoder(path, device), clf, device), True)
     for k in cfg["proposed"]["k_list"]:
         learned(f"proposed_k{k}", lambda path: ProposedMethod(k, load_proposed(path, device), device), False)
+    if "variable_rate" in cfg:                         # ONE checkpoint gives one method per k in k_list
+        path = find_checkpoint(cfg, "variable_rate", tag, seed)
+        if path is None:
+            print(f"SKIP variable_rate: no checkpoint {run_name('variable_rate', tag, seed)}.pt")
+        else:
+            system = load_variable_rate(path, device)
+            for k in cfg["variable_rate"]["k_list"]:
+                m = VariableRateMethod(k, system, device)
+                methods.append(m)
+                runs[m.name] = dict(tag=tag, train_seed=seed, checkpoint=os.path.basename(path), classifier="")
     return methods, runs
 
 

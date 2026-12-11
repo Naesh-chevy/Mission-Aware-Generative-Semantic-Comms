@@ -52,6 +52,38 @@ proposed:
   beta_kl: 0.0001            # KL weight inside L_rec (small: VAE prior acts as a mild regulariser; NOT tuned)
   mu_rate: 0.1               # weight of the rate term (constant while k is fixed, see README)
 
+# ---- proposed, variable rate (task A3): ONE model, any k in k_list; the encoder makes k_max numbers ----
+variable_rate:
+  k_list: [16, 32, 64, 128, 256]   # k is drawn at random per training batch; evaluation uses each of these
+  k_max: 256
+  hidden: 64
+  epochs: 10
+  batch_size: 128
+  lr: 0.001
+  lambda_rec: 10.0           # same values as `proposed`, not tuned
+  beta_kl: 0.0001
+  mu_rate: 0.1               # no gradient from a random k (see train_variable.py); active once a controller chooses k
+
+# ---- rate controller (task A4): picks k from the SNR and the mission priority ----
+# The priority values below are ASSUMED design choices, set before looking at any controller result and not tuned.
+# They are swept in task A5.  mu is the rate weight in variable_rate.mu_rate.
+controller:
+  k_cap: 256                 # largest k the link allows (bandwidth / latency limit); lower it to model a tighter link
+  profiles:                  # w = weight on accuracy in the utility, a_min = minimum accuracy the mission accepts
+    routine:  {w: 1.0,  a_min: 0.40}
+    standard: {w: 3.0,  a_min: 0.60}
+    critical: {w: 10.0, a_min: 0.70}
+  val_noise_seed: 777        # channel noise for the validation lookup table
+  test_noise_seed: 888       # channel noise for scoring; the same noise is used for every policy
+  draw_seed: 999             # which SNR each test image gets, and the random policy's choices
+  learned:                   # the learned controller pi(k | SNR, priority); trained on the validation tables only
+    hidden: 32               # width of its two hidden layers
+    steps: 3000              # Adam steps, each on a batch of random (SNR, w, A_min) draws
+    batch: 256
+    lr: 0.01
+    rho: 10.0                # ASSUMED weight of the soft penalty for k whose validation accuracy is below A_min
+    seed: 0                  # w is drawn log-uniformly and A_min uniformly between the smallest and largest profile
+
 # ---- evaluation ----
 eval:
   n_test: 10000              # number of test images (10000 = the full CIFAR-10 test set)
