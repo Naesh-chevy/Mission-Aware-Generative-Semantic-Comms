@@ -73,6 +73,58 @@ python make_deck.py                      # -> results/ECE627_midway_progress.ppt
 * Midway checkpoints named `<model>.pt` still load as tag `base` with the config seed, with a printed note. They were
   trained before history logging, so they have no history file.
 
+### Evidence: fair baselines, fading, metrics, fallback, trade-offs (tasks B1-B7)
+
+Run after the models above exist (they need `checkpoints/classifier_*`, `ae_k*`, `proposed_k*`, `variable_rate_*`).
+Every number comes from these commands; settings are in the person-B section at the end of `config.yaml`.
+
+```bash
+python finetune_classifier.py                       # B1: classifier fine-tuned on AE and JPEG outputs -> checkpoints/classifier_ft-*_seed0.pt
+python evaluate_extended.py --suite baselines       # B1+B2: all methods under AWGN, incl. DCT analog and digital bound -> results/extended_baselines.csv
+python evaluate_extended.py --suite fading          # B3: Rayleigh block fading, perfect and average-only CSI    -> results/extended_fading.csv
+python evaluate_extended.py --suite mismatch        # B3: SNR estimate errors, SNRs outside the training range  -> results/extended_mismatch.csv
+python run_reliability.py                           # B4+B6: calibration, fidelity, failure cases, fallback      -> results/reliability_*.csv, fallback_*.csv
+python run_tradeoffs.py                             # B5+B7: goodput, more bits vs prior, trade-off table        -> results/goodput.*, more_bits.*, tradeoffs_table.*
+```
+
+Retraining on Rayleigh fading (B3) and the 2x2 table (trained on AWGN / fading, tested on AWGN / fading):
+
+```bash
+python train_ae.py --fading rayleigh --tag rayleigh
+python train_proposed.py --fading rayleigh --tag rayleigh
+python train_variable.py --fading rayleigh --tag rayleigh
+python evaluate_extended.py --suite baselines --tag rayleigh --learned-only
+python evaluate_extended.py --suite fading --tag rayleigh --learned-only
+python evaluate_extended.py --plot                  # -> results/fading_2x2.csv/.md
+```
+
+Add `--n_test 500` to the evaluation scripts for a quick check.  `python evaluate_extended.py --plot` redraws the
+figures from the CSV files.
+
+* **Fine-tuned baselines (B1).** A copy of the task classifier is fine-tuned for 3 epochs on the outputs of each
+  autoencoder (one copy per k) and of the JPEG pipeline (quality drawn per batch), over the training SNR range.
+  Both the frozen and the fine-tuned versions are reported (`classifier` column).
+* **DCT analog (B2).** The k lowest-frequency DCT coefficients are sent as k real channel uses at unit power, the same
+  k and power as the learned methods.  The receiver uses a per-coefficient linear MMSE estimate fitted on training
+  images.  Side information: one power scale factor per image, assumed known.
+* **Digital bound (B2).** JPEG (resolutions 32/16/8, qualities 5-90) over an ideal code at the Shannon capacity
+  `0.5*log2(1+SNR)` bits per real channel use.  The largest file that fits n channel uses is sent error-free; if none
+  fits, the image is an outage.  It is a bound: no real code reaches capacity.
+* **Fading (B3).** One Rayleigh fade per image, `|h|^2 ~ Exp(1)`; instantaneous SNR = average SNR + 10 log10 |h|^2,
+  floored 30 dB below the average.  The sampler is `semcom/channel.py: instantaneous_snr_db / sample_snr_db`; the
+  training scripts use it with `--fading rayleigh` (models saved with `--tag rayleigh`).  Models trained on AWGN are
+  tested on fading, and the learned models are also retrained on fading (2x2 table).  CSI "perfect": the receiver is told the instantaneous SNR;
+  "average": only the average SNR.  The same fades are used for every method.
+* **SNR uncertainty (B3).** Receivers told the true SNR plus Gaussian error (1 and 3 dB), and tested at SNRs outside
+  the training range.  JPEG with hard decisions does not use the SNR.  The digital bound picks its rate from the told
+  SNR and fails if that rate is above the true capacity.
+* **Reliability and fallback (B4, B6).** ECE, confident-but-wrong rate, accuracy at coverage; PSNR/SSIM of the
+  receiver's regenerated image; feature similarity and prediction agreement as semantic fidelity; AUROC of each as a
+  predictor of a correct decision.  Fallback: if the confidence is below a threshold (chosen on validation), the
+  variable-rate system asks for the next k; at k = 256 a low-confidence answer is flagged as unreliable.
+* **Traffic and trade-offs (B5, B7).** The link rate R = 20,000 real channel uses per second is an **assumed** value.
+  Goodput = min(images per second, R / channel uses) x accuracy.  Overhead bits are assumed values in `config.yaml`.
+
 ## Results (midway, AWGN, CIFAR-10 test set, 10,000 images, one training seed)
 
 | method | acc@0dB (low) | acc@10dB (mid) | acc@20dB (high) | bandwidth_ratio | latency_ms | MACs_total_M |

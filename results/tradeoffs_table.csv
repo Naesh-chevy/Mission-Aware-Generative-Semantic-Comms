@@ -1,0 +1,35 @@
+method,family,classifier,snr_db,accuracy,channel_uses,bandwidth_ratio,tx_energy_vs_proposed_k64,macs_tx,macs_rx,params_tx,params_rx,params_decoder_unused_at_inference,latency_ms,training_min_per_seed,overhead_bits,outage_rate,not_counted
+ae_k16,autoencoder,fine-tuned,10.0,0.3607,16.0,0.005208333333333333,0.25,10616832.0,14586496.0,130612.0,188224.0,0.0,1.5636499738320708,3.481658976607853,0.0,,SNR estimation at the receiver
+ae_k64,autoencoder,fine-tuned,10.0,0.493,64.0,0.020833333333333332,1.0,10715136.0,14783104.0,228964.0,384832.0,0.0,1.4574000088032335,3.5510672277874415,0.0,,SNR estimation at the receiver
+ae_k256,autoencoder,fine-tuned,10.0,0.6249,256.0,0.08333333333333333,4.0,11108352.0,15569536.0,622372.0,1171264.0,0.0,1.836999988881871,3.4497962435086564,0.0,,SNR estimation at the receiver
+dct_k16,dct_analog,frozen,10.0,0.1151,16.0,0.005208333333333333,0.25,196608.0,10076800.0,0.0,72954.0,0.0,,,16.0,,"power scale factor sent as side information (counted in overhead bits, not in channel uses)"
+dct_k32,dct_analog,frozen,10.0,0.1292,32.0,0.010416666666666666,0.5,196608.0,10076800.0,0.0,72954.0,0.0,,,16.0,,"power scale factor sent as side information (counted in overhead bits, not in channel uses)"
+dct_k64,dct_analog,frozen,10.0,0.1576,64.0,0.020833333333333332,1.0,196608.0,10076800.0,0.0,72954.0,0.0,,,16.0,,"power scale factor sent as side information (counted in overhead bits, not in channel uses)"
+dct_k128,dct_analog,frozen,10.0,0.1939,128.0,0.041666666666666664,2.0,196608.0,10076800.0,0.0,72954.0,0.0,,,16.0,,"power scale factor sent as side information (counted in overhead bits, not in channel uses)"
+dct_k256,dct_analog,frozen,10.0,0.2009,256.0,0.08333333333333333,4.0,196608.0,10076800.0,0.0,72954.0,0.0,,,16.0,,"power scale factor sent as side information (counted in overhead bits, not in channel uses)"
+digital_bound_k16,digital_bound,frozen,10.0,0.1,16.0,0.005208333333333333,0.25,,9880192.0,0.0,72954.0,0.0,,,24.0,1.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k32,digital_bound,frozen,10.0,0.1188,32.0,0.010416666666666666,0.5,,9880192.0,0.0,72954.0,0.0,,,24.0,0.6592,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k64,digital_bound,frozen,10.0,0.2002,64.0,0.020833333333333332,1.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k128,digital_bound,frozen,10.0,0.2199,128.0,0.041666666666666664,2.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k256,digital_bound,frozen,10.0,0.2914,256.0,0.08333333333333333,4.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k512,digital_bound,frozen,10.0,0.3368,512.0,0.16666666666666666,8.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k1024,digital_bound,frozen,10.0,0.6809,1024.0,0.3333333333333333,16.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k2048,digital_bound,frozen,10.0,0.7798,2048.0,0.6666666666666666,32.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+digital_bound_k4096,digital_bound,frozen,10.0,0.808,4096.0,1.3333333333333333,64.0,,9880192.0,0.0,72954.0,0.0,,,24.0,0.0,JPEG codec and the (ideal) channel code; header assumed known; capacity is not reachable
+jpeg_q10,jpeg,fine-tuned,10.0,0.6372,1039.7772,0.338469140625,16.24651875,,9880192.0,0.0,72954.0,0.0,1.254950009752065,,16.0,,JPEG codec and Hamming coding operations; header assumed known
+jpeg_q30,jpeg,fine-tuned,10.0,0.7333,2087.344,0.6794739583333333,32.61475,,9880192.0,0.0,72954.0,0.0,1.1254499841015786,,16.0,,JPEG codec and Hamming coding operations; header assumed known
+jpeg_q50,jpeg,fine-tuned,10.0,0.7473,2816.5466,0.9168445963541667,44.008540625,,9880192.0,0.0,72954.0,0.0,1.0960999934468418,,16.0,,JPEG codec and Hamming coding operations; header assumed known
+jpeg_q90,jpeg,frozen,10.0,0.8063,6747.552,2.1964687499999997,105.4305,,9880192.0,0.0,72954.0,0.0,1.272000023163855,,16.0,,JPEG codec and Hamming coding operations; header assumed known
+proposed_k16,proposed,,10.0,0.7097,16.0,0.005208333333333333,0.25,10616832.0,112128.0,130612.0,112906.0,311878.0,0.680650002323091,3.1679374694824216,0.0,,SNR estimation at the receiver
+proposed_k64,proposed,,10.0,0.7267,64.0,0.020833333333333332,1.0,10715136.0,124416.0,228964.0,125194.0,311878.0,0.7123499817680568,3.2538435313436715,0.0,,SNR estimation at the receiver
+proposed_k256,proposed,,10.0,0.7617,256.0,0.08333333333333333,4.0,11108352.0,173568.0,622372.0,174346.0,311878.0,0.801150017650798,3.3342297156651814,0.0,,SNR estimation at the receiver
+variable_rate_k16,variable_rate,,10.0,0.6882,16.0,0.005208333333333333,0.25,11108352.0,173824.0,622372.0,174602.0,311878.0,,4.231542454825507,3.0,,SNR estimation; the encoder always computes k_max numbers
+variable_rate_k32,variable_rate,,10.0,0.7083,32.0,0.010416666666666666,0.5,11108352.0,173824.0,622372.0,174602.0,311878.0,,4.231542454825507,3.0,,SNR estimation; the encoder always computes k_max numbers
+variable_rate_k64,variable_rate,,10.0,0.7245,64.0,0.020833333333333332,1.0,11108352.0,173824.0,622372.0,174602.0,311878.0,,4.231542454825507,3.0,,SNR estimation; the encoder always computes k_max numbers
+variable_rate_k128,variable_rate,,10.0,0.7306,128.0,0.041666666666666664,2.0,11108352.0,173824.0,622372.0,174602.0,311878.0,,4.231542454825507,3.0,,SNR estimation; the encoder always computes k_max numbers
+variable_rate_k256,variable_rate,,10.0,0.7332,256.0,0.08333333333333333,4.0,11108352.0,173824.0,622372.0,174602.0,311878.0,,4.231542454825507,3.0,,SNR estimation; the encoder always computes k_max numbers
+rule_based,variable_rate + controller,,drawn per image,0.718,127.9296,0.04164375,1.9989,,,,,,,,11.0,,SNR feedback delay; extra round trips add latency
+fallback_confidence_from_rule,variable_rate + controller,,drawn per image,0.718,127.9296,0.04164375,1.9989,,,,,,,,11.0,,SNR feedback delay; extra round trips add latency
+fallback_confidence_from_smallest,variable_rate + controller,,drawn per image,0.711,197.2032,0.06419375000000001,3.0813,,,,,,,,12.7721,,SNR feedback delay; extra round trips add latency
+fallback_agreement_from_rule,variable_rate + controller,,drawn per image,0.7253,332.9344,0.10837708333333333,5.2021,,,,,,,,11.9467,,decoder + classifier check on the regenerated image (agreement variant): 4902912 decoder MACs per check
+fallback_agreement_from_smallest,variable_rate + controller,,drawn per image,0.7218,426.2016,0.13873749999999999,6.6594,,,,,,,,14.489799999999999,,decoder + classifier check on the regenerated image (agreement variant): 4902912 decoder MACs per check

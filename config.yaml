@@ -91,3 +91,43 @@ eval:
   batch_size: 500
   table_snr_db: {low: 0.0, mid: 10.0, high: 20.0}   # columns of the slide table
   fig2_snr_db: [0.0, 10.0]   # SNRs shown in the accuracy-vs-symbols figure
+
+# ======================================================================== person B: evidence (tasks B1-B7)
+# ---- B1: fine-tune a copy of the task classifier on autoencoder reconstructions / JPEG outputs ----
+finetune:
+  epochs: 3                  # starts from the trained classifier, so a few epochs are enough (see the history files)
+  batch_size: 128
+  lr: 0.0005
+
+# ---- B2/B3: evaluate_extended.py ----
+extended:
+  dct_k: [16, 32, 64, 128, 256]                              # same k as the learned methods
+  digital_budgets: [16, 32, 64, 128, 256, 512, 1024, 2048, 4096]   # channel uses per image for the capacity bound
+  dct_fit_images: 10000      # training images used to fit the DCT receiver's coefficient means and variances
+  fading_seed: 4242          # the Rayleigh fades: the same draw for every method at each average SNR
+  csi_error_seed: 4343       # the SNR estimation errors: the same draw for every method
+  snr_error_db: [1.0, 3.0]   # standard deviation (dB) of the receiver's SNR estimate error (AWGN)
+  snr_outside_db: [-10.0, -7.5, 22.5, 25.0]   # SNRs outside the training range [-5, 20] dB (perfect knowledge)
+
+# ---- B4/B6: run_reliability.py ----
+reliability:
+  conf_threshold: 0.9        # "confident" = largest softmax probability >= this (confident-but-wrong rate)
+  coverages: [0.5, 0.8, 0.9] # accuracy on the most confident fraction of images
+  n_bins: 15                 # calibration bins
+  ladder: [16, 32, 64, 128, 256]   # fallback: k tried in this order until the receiver is confident enough
+  tau_grid: [0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]   # confidence thresholds tried on validation
+  profile: standard          # the controller priority profile (w, mu) whose utility picks the threshold
+  noise_seed: 2026           # channel noise for the fallback tables (validation and test)
+  draw_seed: 2027            # the SNR each test image gets
+  n_examples: 8              # failure cases shown in the figure
+
+# ---- B5/B7: run_tradeoffs.py ----
+tradeoffs:
+  link_rate: 20000           # ASSUMED link rate R in real channel uses per second (stated in the report)
+  image_rates: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]   # lambda_img, images per second produced by the UAV
+  overhead_bits:             # ASSUMED signalling costs per image
+    snr_feedback: 8          # quantised SNR fed back to the transmitter (controller, digital rate choice)
+    k_signal: 3              # which of the 5 values of k was sent (variable-rate model)
+    resend_request: 1        # one feedback bit per fallback round
+    dct_scale: 16            # the DCT baseline's power scale factor
+    payload_length: 16       # JPEG payload length (framing side information)

@@ -1,0 +1,4 @@
+model,tag,seed,epochs,params,lr,batch_size,start_classifier,target,source_tag,source_seed,epoch,train_loss,train_task,train_w_task,val_acc,val_acc_before,epoch_time_s
+classifier,ft-jpeg,0,3,72954,0.0005,128,classifier_base_seed0.pt,jpeg,base,0,1,1.6232246000882227,1.6232246000882227,1.6232246000882227,0.7085,0.58,36.113181829452515
+classifier,ft-jpeg,0,3,72954,0.0005,128,classifier_base_seed0.pt,jpeg,base,0,2,1.5105826416586199,1.5105826416586199,1.5105826416586199,0.713,0.58,38.00752377510071
+classifier,ft-jpeg,0,3,72954,0.0005,128,classifier_base_seed0.pt,jpeg,base,0,3,1.4888409872000714,1.4888409872000714,1.4888409872000714,0.7465,0.58,37.40031623840332

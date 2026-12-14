@@ -1,0 +1,4 @@
+model,tag,seed,epochs,params,lr,batch_size,start_classifier,target,source_tag,source_seed,epoch,train_loss,train_task,train_w_task,val_acc,val_acc_before,epoch_time_s
+classifier,ft-ae-k256,0,3,72954,0.0005,128,classifier_base_seed0.pt,ae-k256,base,0,1,1.3818308036891145,1.3818308036891145,1.3818308036891145,0.619,0.3225,44.53570485115051
+classifier,ft-ae-k256,0,3,72954,0.0005,128,classifier_base_seed0.pt,ae-k256,base,0,2,1.2778847460393552,1.2778847460393552,1.2778847460393552,0.632,0.3225,67.07327008247375
+classifier,ft-ae-k256,0,3,72954,0.0005,128,classifier_base_seed0.pt,ae-k256,base,0,3,1.2579236113787378,1.2579236113787378,1.2579236113787378,0.643,0.3225,58.91018199920654

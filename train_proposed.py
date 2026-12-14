@@ -24,7 +24,8 @@ from semcom.data import batches, load_cifar10
 from semcom.models import ProposedSystem
 from semcom.runs import History, add_run_args, checkpoint_path, fixed_rng, pick_seed
 from semcom.utils import base_parser, get_device, load_config, path_in, set_seed
-from train_ae import sample_snr
+from semcom.channel import FADINGS
+from train_ae import FADING, sample_snr
 
 
 def proposed_loss(out, xb, yb, k, p):
@@ -111,8 +112,11 @@ def main():
     pr = base_parser("train the proposed semantic system")
     pr.add_argument("--k", type=int, nargs="*", default=None, help="only these latent sizes (default: all in config)")
     add_run_args(pr)
+    pr.add_argument("--fading", choices=FADINGS, default="none",
+                    help="training channel: none (AWGN) or rayleigh (block fading, use with --tag rayleigh)")
     args = pr.parse_args()
     cfg = load_config(args.config)
+    FADING["mode"] = args.fading
     device = get_device()
     d = load_cifar10(path_in(cfg, "data_dir"), cfg["data"]["val_size"], cfg["seed"])
     seed = pick_seed(cfg, args.seed)

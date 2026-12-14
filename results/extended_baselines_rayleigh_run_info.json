@@ -1,0 +1,11 @@
+{
+  "device": "cpu",
+  "torch": "2.15.0",
+  "python": "3.14.5",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "n_test": 10000,
+  "tag": "rayleigh",
+  "train_seed": 0,
+  "clf_tag": "base",
+  "clf_seed": 0
+}
