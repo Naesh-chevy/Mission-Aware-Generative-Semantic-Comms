@@ -14,14 +14,24 @@ import torch.nn.functional as F
 from semcom.data import batches, load_cifar10
 from semcom.methods import load_classifier
 from semcom.models import Autoencoder
+from semcom.channel import FADINGS, sample_snr_db
 from semcom.runs import (History, add_classifier_args, add_run_args, checkpoint_path, fixed_rng, pick_seed,
                          require_checkpoint)
 from semcom.utils import base_parser, get_device, load_config, path_in, set_seed
 
 
-def sample_snr(n, lo, hi, device):
-    """One SNR (dB) per sample, uniform in [lo, hi]."""
-    return lo + (hi - lo) * torch.rand(n, device=device)
+# Channel the models are trained on: "none" (AWGN) or "rayleigh" (block fading, task B3).  Set by --fading in each
+# training script's main(); train_proposed.py and train_variable.py use this sampler too.
+FADING = {"mode": "none"}
+
+
+def sample_snr(n, lo, hi, device, fading=None):
+    """One SNR (dB) per sample, uniform in [lo, hi].  With Rayleigh fading this is the INSTANTANEOUS SNR: the average
+    SNR is uniform in [lo, hi] and each sample gets its own fade (semcom/channel.py), and the receiver is told it."""
+    fading = FADING["mode"] if fading is None else fading
+    if fading == "none":
+        return lo + (hi - lo) * torch.rand(n, device=device)        # unchanged, so AWGN runs reproduce exactly
+    return sample_snr_db(n, lo, hi, fading, device)[1]
 
 
 @torch.no_grad()
@@ -88,9 +98,12 @@ def main():
     p = base_parser("train task-agnostic autoencoder baselines")
     p.add_argument("--k", type=int, nargs="*", default=None, help="only these latent sizes (default: all in config)")
     add_run_args(p)
+    p.add_argument("--fading", choices=FADINGS, default="none",
+                   help="training channel: none (AWGN) or rayleigh (block fading, use with --tag rayleigh)")
     add_classifier_args(p)
     args = p.parse_args()
     cfg = load_config(args.config)
+    FADING["mode"] = args.fading
     device = get_device()
     d = load_cifar10(path_in(cfg, "data_dir"), cfg["data"]["val_size"], cfg["seed"])
     seed = pick_seed(cfg, args.seed)

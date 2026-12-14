@@ -22,21 +22,20 @@ from semcom.data import batches, load_cifar10
 from semcom.models import VariableRateSystem
 from semcom.runs import History, add_run_args, checkpoint_path, fixed_rng, pick_seed
 from semcom.utils import base_parser, get_device, load_config, path_in, set_seed
-from train_ae import sample_snr
+from semcom.channel import FADINGS
+from train_ae import FADING, sample_snr
 from train_proposed import add_batch, proposed_loss
 
 MODEL = "variable_rate"
 
 
-def training_snr(n, lo, hi, device, fading="none"):
+def training_snr(n, lo, hi, device, fading=None):
     """One SNR (dB) per training image.
 
-    `fading` is the hook for the Rayleigh sampler (task B3, semcom/channel.py).  Until that exists only "none"
-    (SNR uniform in dB between lo and hi, as in the other training scripts) is available.
+    fading: "none" (SNR uniform in dB between lo and hi, as in the other training scripts) or "rayleigh" (the
+    instantaneous SNR under block fading, task B3, semcom/channel.py).  Default: the --fading option.
     """
-    if fading != "none":
-        raise NotImplementedError("fading SNR sampler not available yet (task B3, semcom/channel.py)")
-    return sample_snr(n, lo, hi, device)
+    return sample_snr(n, lo, hi, device, fading)
 
 
 @torch.no_grad()
@@ -127,8 +126,11 @@ def main():
     pr.add_argument("--no-snr-input", action="store_true", help="ablation: the receiver is not told the SNR")
     pr.add_argument("--priority-classes", type=int, nargs="*", default=None, help="A7: class ids that count more")
     pr.add_argument("--priority-weight", type=float, default=1.0, help="A7: loss weight of those classes")
+    pr.add_argument("--fading", choices=FADINGS, default="none",
+                    help="B3: training channel, none (AWGN) or rayleigh (block fading, use with --tag rayleigh)")
     args = pr.parse_args()
     cfg = load_config(args.config)
+    FADING["mode"] = args.fading
     device = get_device()
     d = load_cifar10(path_in(cfg, "data_dir"), cfg["data"]["val_size"], cfg["seed"])
     opts = dict(lambda_rec=args.lambda_rec, beta_kl=args.beta_kl, mu_rate=args.mu_rate, deterministic=args.deterministic,

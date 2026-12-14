@@ -120,7 +120,8 @@ class JPEGHammingPipeline:
         return payloads
 
     def transmit(self, x, snr_db):
-        """x: float (B,3,32,32) in [0,1] -> (decoded images float (B,3,32,32) in [0,1], symbols (B,) array)."""
+        """x: float (B,3,32,32) in [0,1] -> (decoded images float (B,3,32,32) in [0,1], symbols (B,) array).
+        snr_db: one SNR for the whole batch, or a (B,) tensor/array with one SNR per image (fading)."""
         imgs = (x.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).cpu().numpy()
         payloads = self._encode(imgs)
         # bits of every image, each zero-padded to a multiple of 4 so Hamming blocks never straddle images
@@ -133,7 +134,15 @@ class JPEGHammingPipeline:
         coded = hamming74_encode(np.concatenate(padded))
         # channel: iid noise, so one long vector is equivalent to sending the images one by one
         sym = torch.from_numpy(bpsk_modulate(coded))[None]
-        y = self.channel(sym, snr_db)[0].numpy()
+        snr = torch.as_tensor(snr_db, dtype=torch.float32)
+        if snr.dim() == 0:
+            y = self.channel(sym, snr_db)[0].numpy()
+        else:
+            # one SNR per image (Rayleigh block fading, task B3): every coded bit of image i sees SNR snr_db[i].
+            # BPSK symbols are +-1, so power normalisation changes nothing; add the noise directly.
+            assert len(snr) == len(imgs), "give one SNR per image"
+            per_bit = torch.repeat_interleave(snr, torch.as_tensor(coded_lens, dtype=torch.long))
+            y = (sym[0] + torch.sqrt(10.0 ** (-per_bit / 10.0)) * torch.randn(sym.shape[1])).numpy()
         rx_bits = hamming74_decode(bpsk_demodulate(y))
         # receiver: split the bit stream back into images and JPEG-decode
         out = np.empty_like(imgs)
